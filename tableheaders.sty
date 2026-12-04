@@ -16,12 +16,18 @@
 % This work consists of the file tableheaders.sty.
 
 \NeedsTeXFormat{LaTeX2e}[2026-06-01]
-\ProvidesExplPackage{tableheaders}{2026-12-02}{0.1}
+\ProvidesExplPackage{tableheaders}{2026-12-04}{0.1a}
   {Header rows with levels and Headers arrays for tagged tables}
 
 %------------------------------------------------------------------------------
 % HEADER ROWS
 %------------------------------------------------------------------------------
+% The structure number of the current table, copied locally at its start:
+% after a nested table, \g__tbl_struct_table_tl still holds the inner one's.
+\tl_new:N \l__tableheaders_current_tl
+\AddToHook { tbl/init }
+  { \tl_set_eq:NN \l__tableheaders_current_tl \g__tbl_struct_table_tl }
+
 % \headerrow[level=<n>] at the start of a row makes it a header row, so the
 % author doesn't count rows. It expands to \noalign like \hline, so a
 % \multicolumn can follow. Each tagged table keeps its rows in its own prop,
@@ -42,9 +48,12 @@
       { \socket_if_plug_assigned_p:nn { tagsupport/tbl/finalize } { Table } }
       {
         \prop_if_exist:cF
-          { g__tableheaders_ \g__tbl_struct_table_tl _prop }
-          { \prop_new:c { g__tableheaders_ \g__tbl_struct_table_tl _prop } }
-        \prop_gput:cee { g__tableheaders_ \g__tbl_struct_table_tl _prop }
+          { g__tableheaders_ \l__tableheaders_current_tl _prop }
+          {
+            \prop_new:c
+              { g__tableheaders_ \l__tableheaders_current_tl _prop }
+          }
+        \prop_gput:cee { g__tableheaders_ \l__tableheaders_current_tl _prop }
           { \int_use:N \g__tbl_row_int } { \l__tableheaders_level_tl }
       }
     \egroup
@@ -77,7 +86,6 @@
 \clist_new:N \l__tableheaders_headers_clist
 \clist_new:N \l__tableheaders_header_rows_clist
 \clist_new:N \l__tableheaders_tmp_clist
-\tl_new:N    \l__tableheaders_table_tl
 \tl_new:N    \l__tableheaders_cell_tl
 \tl_new:N    \l__tableheaders_prev_tl
 \tl_new:N    \l__tableheaders_tmp_tl
@@ -486,12 +494,11 @@
     \int_set:Nn \l__tableheaders_rows_int
       { \seq_count:N \l__tableheaders_cells_seq }
     \int_set:Nn \l__tableheaders_cols_int { \g__tbl_table_cols_tl }
-    \tl_set_eq:NN \l__tableheaders_table_tl \g__tbl_struct_table_tl
     \str_clear:N \l__tableheaders_class_str
-    \tag_if_struct_exist:nT { \l__tableheaders_table_tl }
+    \tag_if_struct_exist:nT { \l__tableheaders_current_tl }
       {
         \tl_clear:N \l__tableheaders_tmp_tl
-        \tag_get:nnN { \l__tableheaders_table_tl } { struct_C }
+        \tag_get:nnN { \l__tableheaders_current_tl } { struct_C }
           \l__tableheaders_tmp_tl
         \str_set:NV \l__tableheaders_class_str \l__tableheaders_tmp_tl
       }
@@ -500,10 +507,10 @@
       {
         \prop_clear:N \l__tableheaders_rows_prop
         \prop_if_exist:cT
-          { g__tableheaders_ \l__tableheaders_table_tl _prop }
+          { g__tableheaders_ \l__tableheaders_current_tl _prop }
           {
             \prop_set_eq:Nc \l__tableheaders_rows_prop
-              { g__tableheaders_ \l__tableheaders_table_tl _prop }
+              { g__tableheaders_ \l__tableheaders_current_tl _prop }
           }
         \clist_set_eq:NN \l__tableheaders_header_rows_clist
           \l__tbl_header_rows_clist
