@@ -1,0 +1,30 @@
+# macOS
+.DS_Store
+._*
+.Spotlight-V100
+.Trashes
+
+# editors
+.vscode/
+*.swp
+*~
+
+# LaTeX build files
+*.aux
+*.bbl
+*.blg
+*.ent
+*.fdb_latexmk
+*.fls
+*.lof
+*.log
+*.lot
+*.out
+*.synctex.gz
+*.synctex(busy)
+*.toc
+*.xdv
+*.xmpi
+*-luamml-mathml.html
+*.pdf
+build/

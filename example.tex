@@ -1,0 +1,65 @@
+\DocumentMetadata{tagging=on,pdfstandard=ua-2,lang=en}
+\documentclass{article}
+\usepackage{tableheaders}
+\begin{document}
+
+% Header rows with levels: the peripheral rows replace the central nervous
+% system, the white matter rows don't.
+\tagpdfsetup{table/header-columns={1}}
+\begin{tabular}{ll}
+\headerrow[level=1] \multicolumn{2}{c}{Central nervous system} \\
+\headerrow[level=2] \multicolumn{2}{l}{Gray matter} \\
+\headerrow[level=3] Structure & Description \\ \hline
+Center & ... \\
+Cortex & ... \\
+Nucleus & ... \\
+\headerrow[level=2] \multicolumn{2}{l}{White matter} \\
+\headerrow[level=3] Structure & Description \\ \hline
+Funiculus & ... \\
+Tract & ... \\
+Peduncle & ... \\
+\headerrow[level=1] \multicolumn{2}{c}{Peripheral nervous system} \\
+\headerrow[level=3] Structure & Description \\ \hline
+Ganglion & ... \\
+Nerve & ... \\
+Nerve plexus & ... \\
+Pathway & ... \\
+\end{tabular}
+
+\bigskip
+
+% A title row and a group row with the same shape: the group row is under
+% the column headers, so it keeps them and the title.
+\tagpdfsetup{table/header-columns={}}
+\begin{tabular}{ll}
+\headerrow[level=1] \multicolumn{2}{c}{Title} \\
+\headerrow[level=2] A & B \\ \hline
+a1 & b1 \\
+a2 & b2 \\
+\headerrow[level=3] \multicolumn{2}{l}{Group} \\
+a3 & b3 \\
+\end{tabular}
+
+\bigskip
+
+% No levels: subhead 2 replaces subhead 1 and keeps mainhead.
+\begin{tabular}{l}
+\headerrow mainhead \\
+\headerrow subhead 1 \\ \hline
+data 1 \\
+data 2 \\
+\headerrow subhead 2 \\
+data 3 \\
+data 4 \\
+\end{tabular}
+
+\bigskip
+
+% A header row at the bottom.
+\begin{tabular}{ll}
+1 & 2 \\
+3 & 4 \\ \hline
+\headerrow A & B \\
+\end{tabular}
+
+\end{document}
