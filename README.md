@@ -1,7 +1,8 @@
 # tableheaders
 
-Header rows with levels for tagged LaTeX tables, and a `Headers` attribute
-(ISO 32000-2, Table 384) on every table cell that has header cells.
+Header rows with levels and header columns for tagged LaTeX tables, and a
+`Headers` attribute (ISO 32000-2, Table 384) on every table cell that has
+header cells.
 
 This is an experiment for the interface discussion in
 [latex3/latex2e#2308](https://github.com/latex3/latex2e/pull/2308). Expect the
@@ -33,8 +34,24 @@ a & 1 \\
 \end{tabular}
 ```
 
+## Header columns
+
+Put `\headercolumn` in the `>{...}` of a column to make it a header column.
+It only applies to this table, so nothing has to be reset for the next one.
+
+```latex
+\begin{tabular}{>{\headercolumn}ll}
+\headerrow Name & Value \\ \hline
+a & 1 \\
+b & 2 \\
+\end{tabular}
+```
+
+It works in any column, `p` columns too, and for several columns.
+`\newcolumntype{H}{>{\headercolumn}l}` makes `H` a header column.
+
 `table/header-rows` and `table/header-columns` still work, and you can use them
-together with `\headerrow`.
+together with `\headerrow` and `\headercolumn`.
 
 ## Levels
 
@@ -42,8 +59,7 @@ A header row in the body of a table replaces some of the header rows above it.
 The code can't always tell which ones, so give the rows a level:
 
 ```latex
-\tagpdfsetup{table/header-columns={1}}
-\begin{tabular}{ll}
+\begin{tabular}{>{\headercolumn}ll}
 \headerrow[level=1] \multicolumn{2}{c}{Central nervous system} \\
 \headerrow[level=2] \multicolumn{2}{l}{Gray matter} \\
 \headerrow[level=3] Structure & Description \\
@@ -89,12 +105,12 @@ same `Headers` as left-to-right ones.
 
 ## Notes
 
-- `\tagpdfsetup` settings stay on for every following table. Set
-  `table/header-columns={}` when the next table has no header column.
-- The `clemson` package writes `Headers` itself. With it, `\headerrow` only
-  marks header rows and levels aren't used.
+- `\tagpdfsetup` settings like `table/header-columns` stay on for every
+  following table; `\headerrow` and `\headercolumn` only apply to their own.
+- The `clemson` package writes `Headers` itself. With it, `\headerrow` and
+  `\headercolumn` only mark header rows and columns, and levels aren't used.
 - In a `longtable` and in layout tables (`table/tagging=presentation` or
-  `div`), `\headerrow` does nothing.
+  `div`), `\headerrow` and `\headercolumn` do nothing.
 
 ## License
 

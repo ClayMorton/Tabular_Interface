@@ -3,10 +3,9 @@
 \usepackage{tableheaders}
 \begin{document}
 
-% Header rows with levels: the peripheral rows replace the central nervous
-% system, the white matter rows don't.
-\tagpdfsetup{table/header-columns={1}}
-\begin{tabular}{ll}
+% Header rows with levels and a header column: the peripheral rows replace
+% the central nervous system, the white matter rows don't.
+\begin{tabular}{>{\headercolumn}ll}
 \headerrow[level=1] \multicolumn{2}{c}{Central nervous system} \\
 \headerrow[level=2] \multicolumn{2}{l}{Gray matter} \\
 \headerrow[level=3] Structure & Description \\ \hline
@@ -30,7 +29,6 @@ Pathway & ... \\
 
 % A title row and a group row with the same shape: the group row is under
 % the column headers, so it keeps them and the title.
-\tagpdfsetup{table/header-columns={}}
 \begin{tabular}{ll}
 \headerrow[level=1] \multicolumn{2}{c}{Title} \\
 \headerrow[level=2] A & B \\ \hline

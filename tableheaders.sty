@@ -1,5 +1,5 @@
-% tableheaders.sty: header rows with levels and Headers arrays for tagged
-% tables.
+% tableheaders.sty: header rows with levels, header columns and Headers
+% arrays for tagged tables.
 %
 % Copyright (C) 2026 Clay Morton
 %
@@ -16,11 +16,11 @@
 % This work consists of the file tableheaders.sty.
 
 \NeedsTeXFormat{LaTeX2e}[2026-06-01]
-\ProvidesExplPackage{tableheaders}{2026-12-04}{0.1a}
-  {Header rows with levels and Headers arrays for tagged tables}
+\ProvidesExplPackage{tableheaders}{2026-12-04}{0.2}
+  {Header rows with levels, header columns and Headers for tagged tables}
 
 %------------------------------------------------------------------------------
-% HEADER ROWS
+% HEADER ROWS AND COLUMNS
 %------------------------------------------------------------------------------
 % The structure number of the current table, copied locally at its start:
 % after a nested table, \g__tbl_struct_table_tl still holds the inner one's.
@@ -28,10 +28,29 @@
 \AddToHook { tbl/init }
   { \tl_set_eq:NN \l__tableheaders_current_tl \g__tbl_struct_table_tl }
 
+% Each tagged table keeps its header rows and columns in its own props, by
+% structure number: key #2 with value #3 in prop #1 (rows or cols).
+\cs_new_protected:Npn \__tableheaders_mark:nnn #1 #2 #3
+  {
+    \bool_lazy_and:nnT
+      { \tag_if_active_p: }
+      { \socket_if_plug_assigned_p:nn { tagsupport/tbl/finalize } { Table } }
+      {
+        \prop_if_exist:cF
+          { g__tableheaders_ \l__tableheaders_current_tl _ #1 _prop }
+          {
+            \prop_new:c
+              { g__tableheaders_ \l__tableheaders_current_tl _ #1 _prop }
+          }
+        \prop_gput:cee
+          { g__tableheaders_ \l__tableheaders_current_tl _ #1 _prop }
+          { #2 } { #3 }
+      }
+  }
+
 % \headerrow[level=<n>] at the start of a row makes it a header row, so the
 % author doesn't count rows. It expands to \noalign like \hline, so a
-% \multicolumn can follow. Each tagged table keeps its rows in its own prop,
-% by structure number, which also keeps nested tables apart.
+% \multicolumn can follow.
 \tl_new:N \l__tableheaders_level_tl
 \keys_define:nn { tableheaders }
   {
@@ -43,21 +62,15 @@
 \NewDocumentCommand \__tableheaders_row { O { } }
   {
     \keys_set:nn { tableheaders } { #1 }
-    \bool_lazy_and:nnT
-      { \tag_if_active_p: }
-      { \socket_if_plug_assigned_p:nn { tagsupport/tbl/finalize } { Table } }
-      {
-        \prop_if_exist:cF
-          { g__tableheaders_ \l__tableheaders_current_tl _prop }
-          {
-            \prop_new:c
-              { g__tableheaders_ \l__tableheaders_current_tl _prop }
-          }
-        \prop_gput:cee { g__tableheaders_ \l__tableheaders_current_tl _prop }
-          { \int_use:N \g__tbl_row_int } { \l__tableheaders_level_tl }
-      }
+    \__tableheaders_mark:nnn { rows }
+      { \int_use:N \g__tbl_row_int } { \l__tableheaders_level_tl }
     \egroup
   }
+
+% \headercolumn in a column's >{...} makes it a header column of this table
+% only: no counting, and nothing that stays on for the next tables.
+\cs_new_protected:Npn \headercolumn
+  { \__tableheaders_mark:nnn { cols } { \int_use:N \g__tbl_col_int } { } }
 
 %------------------------------------------------------------------------------
 % HEADERS
@@ -76,6 +89,7 @@
 \prop_new_linked:N \l__tableheaders_level_prop
 \prop_new:N  \l__tableheaders_untagged_prop
 \prop_new:N  \l__tableheaders_rows_prop
+\prop_new:N  \l__tableheaders_cols_prop
 \seq_new:N   \l__tableheaders_order_seq
 \seq_new:N   \l__tableheaders_cells_seq
 \seq_new:N   \l__tableheaders_opaque_seq
@@ -144,6 +158,22 @@
             \__tableheaders_record:nne { #1 } { #2 }
               { \int_abs:n { \l__tableheaders_cell_tl } }
           }
+      }
+  }
+\cs_new_protected:Npn \__tableheaders_grid:
+  {
+    \prop_clear:N \l__tableheaders_grid_prop
+    \prop_clear:N \l__tableheaders_top_prop
+    \prop_clear:N \l__tableheaders_bottom_prop
+    \prop_clear:N \l__tableheaders_left_prop
+    \prop_clear:N \l__tableheaders_right_prop
+    \seq_clear:N  \l__tableheaders_order_seq
+    \int_step_inline:nn { \l__tableheaders_rows_int }
+      {
+        \clist_set:Ne \l__tableheaders_row_clist
+          { \seq_item:Nn \l__tableheaders_cells_seq { ##1 } }
+        \int_step_inline:nn { \l__tableheaders_cols_int }
+          { \__tableheaders_slot:nn { ##1 } { ####1 } }
       }
   }
 
@@ -483,10 +513,11 @@
 %------------------------------------------------------------------------------
 % FINALIZE
 %------------------------------------------------------------------------------
-% The finalize plug is the last point where the cell numbers exist. The rows
-% of \headerrow are added to table/header-rows for the original plug, which
-% makes their cells TH; then the cells get their Headers. Layout tables
-% (table/tagging=presentation or div) get neither.
+% The finalize plug is the last point where the cell numbers exist. The cells
+% of \headercolumn columns become header cells first; the rows of \headerrow
+% are added to table/header-rows for the original plug, which makes their
+% cells TH; then the cells get their Headers. Layout tables
+% (table/tagging=presentation or div) get none of it.
 \cs_new_protected:Npn \__tableheaders_finalize:
   {
     \seq_set_eq:NN  \l__tableheaders_cells_seq \g__tbl_struct_cells_seq
@@ -505,13 +536,10 @@
     \str_if_in:NnTF \l__tableheaders_class_str { /ARIA-role-presentation }
       { \__tableheaders_orig_finalize: }
       {
-        \prop_clear:N \l__tableheaders_rows_prop
-        \prop_if_exist:cT
-          { g__tableheaders_ \l__tableheaders_current_tl _prop }
-          {
-            \prop_set_eq:Nc \l__tableheaders_rows_prop
-              { g__tableheaders_ \l__tableheaders_current_tl _prop }
-          }
+        \__tableheaders_get_marks:Nn \l__tableheaders_rows_prop { rows }
+        \__tableheaders_get_marks:Nn \l__tableheaders_cols_prop { cols }
+        \__tableheaders_grid:
+        \__tableheaders_set_columns:
         \clist_set_eq:NN \l__tableheaders_header_rows_clist
           \l__tbl_header_rows_clist
         \prop_map_inline:Nn \l__tableheaders_rows_prop
@@ -524,23 +552,50 @@
           { \__tableheaders_set_headers: }
       }
   }
+% Copies this table's prop #2 (rows or cols) to #1.
+\cs_new_protected:Npn \__tableheaders_get_marks:Nn #1 #2
+  {
+    \prop_if_exist:cTF
+      { g__tableheaders_ \l__tableheaders_current_tl _ #2 _prop }
+      {
+        \prop_set_eq:Nc #1
+          { g__tableheaders_ \l__tableheaders_current_tl _ #2 _prop }
+      }
+      { \prop_clear:N #1 }
+  }
+% array tags a cell before its >{...} runs, so the cells that start in a
+% \headercolumn column get the tag TH and the class TH-row here, as
+% table/header-columns would have given them.
+\cs_new_protected:Npn \__tableheaders_set_columns:
+  {
+    \seq_map_inline:Nn \l__tableheaders_order_seq
+      {
+        \prop_if_in:NeT \l__tableheaders_cols_prop
+          { \prop_item:Nn \l__tableheaders_left_prop { ##1 } }
+          { \__tableheaders_make_th:n { ##1 } }
+      }
+  }
+\cs_new_protected:Npn \__tableheaders_make_th:n #1 % cell
+  {
+    \tl_clear:N \l__tableheaders_tmp_tl
+    \tag_get:nnN { #1 } { struct_C } \l__tableheaders_tmp_tl
+    \str_set:NV \l__tableheaders_class_str \l__tableheaders_tmp_tl
+    \str_if_in:NnF \l__tableheaders_class_str { /TH-row }
+      {
+        \tag_struct_gput:nne { #1 } { tag }
+          { / \UseStructureName { table/headercell } }
+        \tag_struct_gput:nne { #1 } { C }
+          {
+            \tl_if_empty:NF \l__tableheaders_tmp_tl
+              { \l__tableheaders_tmp_tl , }
+            /TH-row
+          }
+      }
+  }
 \cs_new_protected:Npn \__tableheaders_set_headers:
   {
-    \prop_clear:N \l__tableheaders_grid_prop
-    \prop_clear:N \l__tableheaders_top_prop
-    \prop_clear:N \l__tableheaders_bottom_prop
-    \prop_clear:N \l__tableheaders_left_prop
-    \prop_clear:N \l__tableheaders_right_prop
     \prop_clear:N \l__tableheaders_scope_prop
     \prop_clear:N \l__tableheaders_level_prop
-    \seq_clear:N  \l__tableheaders_order_seq
-    \int_step_inline:nn { \l__tableheaders_rows_int }
-      {
-        \clist_set:Ne \l__tableheaders_row_clist
-          { \seq_item:Nn \l__tableheaders_cells_seq { ##1 } }
-        \int_step_inline:nn { \l__tableheaders_cols_int }
-          { \__tableheaders_slot:nn { ##1 } { ####1 } }
-      }
     \seq_map_function:NN \l__tableheaders_order_seq
       \__tableheaders_read_cell:n
     \prop_if_empty:NF \l__tableheaders_scope_prop
@@ -551,13 +606,13 @@
   }
 
 % The clemson package writes Headers too; next to it this package only marks
-% the header rows, and levels aren't used.
+% header rows and columns, and levels aren't used.
 \bool_new:N \g__tableheaders_headers_bool
 \bool_gset_true:N \g__tableheaders_headers_bool
 \msg_new:nnn { tableheaders } { clemson }
   {
     The~clemson~package~writes~Headers,~so~tableheaders~only~marks~
-    header~rows~and~ignores~levels.
+    header~rows~and~columns,~without~levels.
   }
 \AddToHook { begindocument }
   {
@@ -569,7 +624,7 @@
   }
 
 % Reads latex-lab-table and tagpdf internals; if one is missing, \headerrow
-% still works as a header row marker but no Headers are written.
+% and \headercolumn do nothing and no Headers are written.
 \bool_lazy_all:nTF
   {
     { \seq_if_exist_p:N \g__tbl_struct_cells_seq }
