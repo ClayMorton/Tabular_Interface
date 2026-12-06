@@ -3,22 +3,22 @@
 \usepackage{tableheaders}
 \begin{document}
 
-% Header rows with levels and a header column: the peripheral rows replace
-% the central nervous system, the white matter rows don't.
+% Header rows with ids and a header column: the two system rows have the same
+% id, so the peripheral rows replace the central nervous system.
 \begin{tabular}{>{\headercolumn}ll}
-\headerrow[level=1] \multicolumn{2}{c}{Central nervous system} \\
-\headerrow[level=2] \multicolumn{2}{l}{Gray matter} \\
-\headerrow[level=3] Structure & Description \\ \hline
+\headerrow[id=system] \multicolumn{2}{c}{Central nervous system} \\
+\headerrow \multicolumn{2}{l}{Gray matter} \\
+\headerrow Structure & Description \\ \hline
 Center & ... \\
 Cortex & ... \\
 Nucleus & ... \\
-\headerrow[level=2] \multicolumn{2}{l}{White matter} \\
-\headerrow[level=3] Structure & Description \\ \hline
+\headerrow \multicolumn{2}{l}{White matter} \\
+\headerrow Structure & Description \\ \hline
 Funiculus & ... \\
 Tract & ... \\
 Peduncle & ... \\
-\headerrow[level=1] \multicolumn{2}{c}{Peripheral nervous system} \\
-\headerrow[level=3] Structure & Description \\ \hline
+\headerrow[id=system] \multicolumn{2}{c}{Peripheral nervous system} \\
+\headerrow Structure & Description \\ \hline
 Ganglion & ... \\
 Nerve & ... \\
 Nerve plexus & ... \\
@@ -27,20 +27,20 @@ Pathway & ... \\
 
 \bigskip
 
-% A title row and a group row with the same shape: the group row is under
-% the column headers, so it keeps them and the title.
+% A title row and a group row with the same shape: with its own id, the group
+% row keeps the column headers and the title.
 \begin{tabular}{ll}
-\headerrow[level=1] \multicolumn{2}{c}{Title} \\
-\headerrow[level=2] A & B \\ \hline
+\headerrow \multicolumn{2}{c}{Title} \\
+\headerrow A & B \\ \hline
 a1 & b1 \\
 a2 & b2 \\
-\headerrow[level=3] \multicolumn{2}{l}{Group} \\
+\headerrow[id=group] \multicolumn{2}{l}{Group} \\
 a3 & b3 \\
 \end{tabular}
 
 \bigskip
 
-% No levels: subhead 2 replaces subhead 1 and keeps mainhead.
+% No ids: subhead 2 replaces subhead 1 and keeps mainhead.
 \begin{tabular}{l}
 \headerrow mainhead \\
 \headerrow subhead 1 \\ \hline

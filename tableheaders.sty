@@ -1,5 +1,5 @@
-% tableheaders.sty: header rows with levels, header columns and Headers
-% arrays for tagged tables.
+% tableheaders.sty: header rows with ids, header columns and Headers arrays
+% for tagged tables.
 %
 % Copyright (C) 2026 Clay Morton
 %
@@ -16,8 +16,8 @@
 % This work consists of the file tableheaders.sty.
 
 \NeedsTeXFormat{LaTeX2e}[2026-06-01]
-\ProvidesExplPackage{tableheaders}{2026-12-04}{0.2}
-  {Header rows with levels, header columns and Headers for tagged tables}
+\ProvidesExplPackage{tableheaders}{2026-12-06}{0.3}
+  {Header rows with ids, header columns and Headers for tagged tables}
 
 %------------------------------------------------------------------------------
 % HEADER ROWS AND COLUMNS
@@ -48,22 +48,21 @@
       }
   }
 
-% \headerrow[level=<n>] at the start of a row makes it a header row, so the
+% \headerrow[id=<id>] at the start of a row makes it a header row, so the
 % author doesn't count rows. It expands to \noalign like \hline, so a
 % \multicolumn can follow.
-\tl_new:N \l__tableheaders_level_tl
+\str_new:N \l__tableheaders_id_str
 \keys_define:nn { tableheaders }
   {
-    level .code:n =
-      \tl_set:Ne \l__tableheaders_level_tl { \int_eval:n { #1 } } ,
-    level .value_required:n = true
+    id .str_set:N = \l__tableheaders_id_str ,
+    id .value_required:n = true
   }
 \cs_new:Npn \headerrow { \noalign \bgroup \__tableheaders_row }
 \NewDocumentCommand \__tableheaders_row { O { } }
   {
     \keys_set:nn { tableheaders } { #1 }
     \__tableheaders_mark:nnn { rows }
-      { \int_use:N \g__tbl_row_int } { \l__tableheaders_level_tl }
+      { \int_use:N \g__tbl_row_int } { \l__tableheaders_id_str }
     \egroup
   }
 
@@ -77,43 +76,45 @@
 %------------------------------------------------------------------------------
 % Every cell with header cells gets a Headers attribute: the IDs of its row
 % headers, then of its column headers, nearest first (ISO 32000-2, Table
-% 384). They are found with HTML's algorithm for assigning header cells,
-% extended for header rows in the body or at the bottom, header columns on
-% the right, and levels.
+% 384). Column headers come from the header rows active above the cell, row
+% headers from HTML's algorithm for assigning header cells.
 \prop_new_linked:N \l__tableheaders_grid_prop
 \prop_new_linked:N \l__tableheaders_top_prop
 \prop_new_linked:N \l__tableheaders_bottom_prop
 \prop_new_linked:N \l__tableheaders_left_prop
 \prop_new_linked:N \l__tableheaders_right_prop
 \prop_new_linked:N \l__tableheaders_scope_prop
-\prop_new_linked:N \l__tableheaders_level_prop
-\prop_new:N  \l__tableheaders_untagged_prop
+\prop_new_linked:N \l__tableheaders_above_prop
+\prop_new:N  \l__tableheaders_count_prop
 \prop_new:N  \l__tableheaders_rows_prop
 \prop_new:N  \l__tableheaders_cols_prop
 \seq_new:N   \l__tableheaders_order_seq
-\seq_new:N   \l__tableheaders_cells_seq
 \seq_new:N   \l__tableheaders_opaque_seq
 \seq_new:N   \l__tableheaders_block_seq
 \clist_new:N \l__tableheaders_row_clist
 \clist_new:N \l__tableheaders_rowh_clist
 \clist_new:N \l__tableheaders_colh_clist
 \clist_new:N \l__tableheaders_headers_clist
-\clist_new:N \l__tableheaders_header_rows_clist
+\clist_new:N \l__tableheaders_active_clist
+\clist_new:N \l__tableheaders_before_clist
 \clist_new:N \l__tableheaders_tmp_clist
 \tl_new:N    \l__tableheaders_cell_tl
 \tl_new:N    \l__tableheaders_prev_tl
 \tl_new:N    \l__tableheaders_tmp_tl
 \tl_new:N    \l__tableheaders_scope_tl
-\tl_new:N    \l__tableheaders_ids_tl
+\tl_new:N    \l__tableheaders_hit_tl
 \str_new:N   \l__tableheaders_class_str
 \int_new:N   \l__tableheaders_rows_int
-\int_new:N   \l__tableheaders_cols_int
 \int_new:N   \l__tableheaders_y_int
 \int_new:N   \l__tableheaders_x_int
 \int_new:N   \l__tableheaders_depth_int
 \int_new:N   \l__tableheaders_match_int
+\int_new:N   \l__tableheaders_count_int
+\int_new:N   \l__tableheaders_start_int
 \bool_new:N  \l__tableheaders_go_bool
 \bool_new:N  \l__tableheaders_skip_bool
+\bool_new:N  \l__tableheaders_hrow_bool
+\bool_new:N  \l__tableheaders_data_bool
 
 % The grid maps "row,col" to a cell's structure number; a cell fills every
 % slot it spans (negative: under a \multicolumn; untagged: under a multirow).
@@ -142,7 +143,7 @@
 \cs_generate_variant:Nn \__tableheaders_record:nnn { nnV , nne }
 \cs_new_protected:Npn \__tableheaders_slot:nn #1 #2 % row, column
   {
-    \prop_if_in:NnTF \l__tableheaders_untagged_prop { #1 , #2 }
+    \prop_if_in:NnTF \g__tbl_untagged_cells_prop { #1 , #2 }
       {
         \tl_set:Ne \l__tableheaders_cell_tl
           { \__tableheaders_at:nn { \int_eval:n { #1 - 1 } } { #2 } }
@@ -171,17 +172,15 @@
     \int_step_inline:nn { \l__tableheaders_rows_int }
       {
         \clist_set:Ne \l__tableheaders_row_clist
-          { \seq_item:Nn \l__tableheaders_cells_seq { ##1 } }
-        \int_step_inline:nn { \l__tableheaders_cols_int }
+          { \seq_item:Nn \g__tbl_struct_cells_seq { ##1 } }
+        \int_step_inline:nn { \g__tbl_table_cols_tl }
           { \__tableheaders_slot:nn { ##1 } { ####1 } }
       }
   }
 
-% Header cells have the class TH-col, TH-row or TH-both. A header cell in a
-% row given a level by \headerrow gets that level.
+% Header cells have the class TH-col, TH-row or TH-both.
 \cs_new_protected:Npn \__tableheaders_read_cell:n #1 % cell
   {
-    \tl_clear:N \l__tableheaders_tmp_tl
     \tag_get:nnN { #1 } { struct_C } \l__tableheaders_tmp_tl
     \str_set:NV \l__tableheaders_class_str \l__tableheaders_tmp_tl
     \str_if_in:NnTF \l__tableheaders_class_str { /TH-both }
@@ -192,19 +191,6 @@
           {
             \str_if_in:NnT \l__tableheaders_class_str { /TH-row }
               { \prop_put:Nnn \l__tableheaders_scope_prop { #1 } { Row } }
-          }
-      }
-    \prop_if_in:NnT \l__tableheaders_scope_prop { #1 }
-      {
-        \tl_set:Ne \l__tableheaders_tmp_tl
-          {
-            \prop_item:Ne \l__tableheaders_rows_prop
-              { \prop_item:Nn \l__tableheaders_top_prop { #1 } }
-          }
-        \tl_if_empty:NF \l__tableheaders_tmp_tl
-          {
-            \prop_put:NnV \l__tableheaders_level_prop { #1 }
-              \l__tableheaders_tmp_tl
           }
       }
   }
@@ -259,7 +245,7 @@
             }
             {
               \int_compare_p:nNn
-                { \l__tableheaders_x_int } > { \l__tableheaders_cols_int }
+                { \l__tableheaders_x_int } > { \g__tbl_table_cols_tl }
             }
           }
           { \bool_set_false:N \l__tableheaders_go_bool }
@@ -310,7 +296,7 @@
   }
 % One slot of the scan, on cell \l__tableheaders_cell_tl; #1 is 0 in a
 % column. A data cell ends the header block; its cells become opaque and hide
-% header cells further on, by level in a column if both cells have one.
+% header cells further on.
 \cs_new_protected:Npn \__tableheaders_step:nN #1 #2 % column step, list
   {
     \__tableheaders_if_header:VnTF \l__tableheaders_cell_tl { #1 }
@@ -319,19 +305,12 @@
         \bool_set_false:N \l__tableheaders_skip_bool
         \int_compare:nNnTF { #1 } = { 0 }
           {
-            \prop_get:NVNTF \l__tableheaders_level_prop
-              \l__tableheaders_cell_tl \l__tableheaders_tmp_tl
-              { \__tableheaders_check_level:V \l__tableheaders_tmp_tl }
-              {
-                \__tableheaders_check_hidden:NNN
-                  \l__tableheaders_left_prop \l__tableheaders_right_prop
-                  \l__tableheaders_level_prop
-              }
+            \__tableheaders_check_hidden:NN
+              \l__tableheaders_left_prop \l__tableheaders_right_prop
           }
           {
-            \__tableheaders_check_hidden:NNN
+            \__tableheaders_check_hidden:NN
               \l__tableheaders_top_prop \l__tableheaders_bottom_prop
-              \c_empty_prop
           }
         \bool_if:NF \l__tableheaders_skip_bool
           { \clist_put_right:NV #2 \l__tableheaders_cell_tl }
@@ -351,24 +330,20 @@
           }
       }
   }
-% Without levels: an opaque header with the same first and last column (or
-% row) hides the cell, but only as many cells as the largest block had.
-% Opaque headers in prop #3 (those with a level, in a column) don't count.
-\cs_new_protected:Npn \__tableheaders_check_hidden:NNN #1 #2 #3
+% An opaque header with the same first and last column (or row) hides the
+% cell, but only as many cells as the largest block had.
+\cs_new_protected:Npn \__tableheaders_check_hidden:NN #1 #2
   {
     \seq_map_inline:Nn \l__tableheaders_opaque_seq
       {
-        \bool_lazy_all:nT
+        \bool_lazy_and:nnT
           {
-            { ! \prop_if_in_p:Nn #3 { ##1 } }
-            {
-              \int_compare_p:nNn { \prop_item:Nn #1 { ##1 } }
-                = { \prop_item:Ne #1 { \l__tableheaders_cell_tl } }
-            }
-            {
-              \int_compare_p:nNn { \prop_item:Nn #2 { ##1 } }
-                = { \prop_item:Ne #2 { \l__tableheaders_cell_tl } }
-            }
+            \int_compare_p:nNn { \prop_item:Nn #1 { ##1 } }
+              = { \prop_item:Ne #1 { \l__tableheaders_cell_tl } }
+          }
+          {
+            \int_compare_p:nNn { \prop_item:Nn #2 { ##1 } }
+              = { \prop_item:Ne #2 { \l__tableheaders_cell_tl } }
           }
           {
             \int_incr:N \l__tableheaders_match_int
@@ -379,24 +354,6 @@
           }
       }
   }
-% With levels: an opaque header of the same or a lower level hides the cell
-% (level #1).
-\cs_new_protected:Npn \__tableheaders_check_level:n #1
-  {
-    \seq_map_inline:Nn \l__tableheaders_opaque_seq
-      {
-        \prop_get:NnNT \l__tableheaders_level_prop { ##1 }
-          \l__tableheaders_tmp_tl
-          {
-            \int_compare:nNnF { \l__tableheaders_tmp_tl } > { #1 }
-              {
-                \bool_set_true:N \l__tableheaders_skip_bool
-                \seq_map_break:
-              }
-          }
-      }
-  }
-\cs_generate_variant:Nn \__tableheaders_check_level:n { V }
 
 % Sorts list #1 nearest first by prop #2 (the side facing the cell); #3 is
 % < for headers before the cell and > for headers after it.
@@ -426,8 +383,8 @@
           { \clist_put_right:Nn #2 { ##1 } }
       }
   }
-% Scan every row (or column) of cell #1 from the column (or row) in prop #2
-% with step #3, then sort by prop #4 and relation #5.
+% Scan every row of cell #1 from the column in prop #2 with step #3, then
+% sort by prop #4 and relation #5.
 \cs_new_protected:Npn \__tableheaders_rows:nNnNN #1 #2 #3 #4 #5
   {
     \int_step_inline:nnn
@@ -440,26 +397,41 @@
       }
     \__tableheaders_sort:NNN \l__tableheaders_rowh_clist #4 #5
   }
-\cs_new_protected:Npn \__tableheaders_cols:nNnNN #1 #2 #3 #4 #5
+% A data cell with no header row above it looks down every column it spans,
+% for a header row at the bottom.
+\cs_new_protected:Npn \__tableheaders_below:n #1 % cell
   {
     \int_step_inline:nnn
       { \prop_item:Nn \l__tableheaders_left_prop { #1 } }
       { \prop_item:Nn \l__tableheaders_right_prop { #1 } }
       {
-        \__tableheaders_scan:nnnnnN { #1 } { \prop_item:Nn #2 { #1 } }
-          { ##1 } { #3 } { 0 } \l__tableheaders_colh_clist
+        \__tableheaders_scan:nnnnnN { #1 }
+          { \prop_item:Nn \l__tableheaders_bottom_prop { #1 } } { ##1 }
+          { 1 } { 0 } \l__tableheaders_colh_clist
       }
-    \__tableheaders_sort:NNN \l__tableheaders_colh_clist #4 #5
+    \__tableheaders_sort:NNN \l__tableheaders_colh_clist
+      \l__tableheaders_top_prop >
   }
-% The IDs come from tagpdf's struct_id getter when it has one.
-\cs_if_exist:cTF { __tag_get_data_struct_id:nN }
+% The column headers of cell #1: from each header row active above it,
+% nearest first, the header cells over its columns.
+\cs_new_protected:Npn \__tableheaders_above:n #1 % cell
   {
-    \cs_new_protected:Npn \__tableheaders_id:nN #1 #2
-      { \tag_get:nnN { #1 } { struct_id } #2 }
-  }
-  {
-    \cs_new_protected:Npn \__tableheaders_id:nN #1 #2
-      { \tl_set:Ne #2 { \__tag_struct_get_id:n { #1 } } }
+    \clist_set:Ne \l__tableheaders_tmp_clist
+      {
+        \prop_item:Ne \l__tableheaders_above_prop
+          { \prop_item:Nn \l__tableheaders_top_prop { #1 } }
+      }
+    \clist_map_inline:Nn \l__tableheaders_tmp_clist
+      {
+        \int_step_inline:nnn
+          { \prop_item:Nn \l__tableheaders_left_prop { #1 } }
+          { \prop_item:Nn \l__tableheaders_right_prop { #1 } }
+          {
+            \clist_put_right:Ne \l__tableheaders_colh_clist
+              { \__tableheaders_at:nn { ##1 } { ####1 } }
+          }
+      }
+    \clist_remove_duplicates:N \l__tableheaders_colh_clist
   }
 
 % The Headers attribute of cell #1.
@@ -469,8 +441,7 @@
     \clist_clear:N \l__tableheaders_colh_clist
     \__tableheaders_rows:nNnNN { #1 }
       \l__tableheaders_left_prop { -1 } \l__tableheaders_right_prop <
-    \__tableheaders_cols:nNnNN { #1 }
-      \l__tableheaders_top_prop { -1 } \l__tableheaders_bottom_prop <
+    \__tableheaders_above:n { #1 }
     % A spanning header cell keeps only the headers that span all of it. A
     % data cell with no header on its left or above takes the ones on its
     % right or below.
@@ -488,47 +459,172 @@
               \l__tableheaders_right_prop { 1 } \l__tableheaders_left_prop >
           }
         \clist_if_empty:NT \l__tableheaders_colh_clist
-          {
-            \__tableheaders_cols:nNnNN { #1 }
-              \l__tableheaders_bottom_prop { 1 } \l__tableheaders_top_prop >
-          }
+          { \__tableheaders_below:n { #1 } }
       }
     \clist_concat:NNN \l__tableheaders_headers_clist
       \l__tableheaders_rowh_clist \l__tableheaders_colh_clist
     \clist_remove_duplicates:N \l__tableheaders_headers_clist
     \clist_if_empty:NF \l__tableheaders_headers_clist
       {
-        \tl_clear:N \l__tableheaders_ids_tl
-        \clist_map_inline:Nn \l__tableheaders_headers_clist
-          {
-            \__tableheaders_id:nN { ##1 } \l__tableheaders_tmp_tl
-            \tl_put_right:Ne \l__tableheaders_ids_tl
-              { \c_space_tl \l__tableheaders_tmp_tl }
-          }
         \tag_struct_gput:nne { #1 } { attribute }
-          { /O~/Table~/Headers~[ \l__tableheaders_ids_tl \c_space_tl ] }
+          {
+            /O~/Table~/Headers~[
+              \clist_map_function:NN \l__tableheaders_headers_clist
+                \__tag_struct_get_id:n
+            ]
+          }
+      }
+  }
+
+%------------------------------------------------------------------------------
+% ACTIVE HEADER ROWS
+%------------------------------------------------------------------------------
+% A header row has only column and corner header cells (TH-col, TH-both).
+% Its cell count is the number of cells in it; a \multicolumn counts once.
+\cs_new_protected:Npn \__tableheaders_check_row:n #1 % row
+  {
+    \bool_set_true:N \l__tableheaders_hrow_bool
+    \int_zero:N \l__tableheaders_count_int
+    \tl_clear:N \l__tableheaders_prev_tl
+    \int_step_inline:nn { \g__tbl_table_cols_tl }
+      {
+        \tl_set:Ne \l__tableheaders_cell_tl
+          { \__tableheaders_at:nn { #1 } { ##1 } }
+        \str_case_e:nnF
+          {
+            \prop_item:Ne \l__tableheaders_scope_prop
+              { \l__tableheaders_cell_tl }
+          }
+          { { Column } { } { Both } { } }
+          { \bool_set_false:N \l__tableheaders_hrow_bool }
+        \tl_if_eq:NNF \l__tableheaders_cell_tl \l__tableheaders_prev_tl
+          {
+            \int_incr:N \l__tableheaders_count_int
+            \tl_set_eq:NN \l__tableheaders_prev_tl \l__tableheaders_cell_tl
+          }
+      }
+  }
+% Walks the rows from the top with the list of active header rows, nearest
+% first, and keeps for each row the rows active above it.
+\cs_new_protected:Npn \__tableheaders_walk:
+  {
+    \prop_clear:N \l__tableheaders_above_prop
+    \prop_clear:N \l__tableheaders_count_prop
+    \clist_clear:N \l__tableheaders_active_clist
+    \clist_clear:N \l__tableheaders_before_clist
+    \bool_set_false:N \l__tableheaders_data_bool
+    \int_step_inline:nn { \l__tableheaders_rows_int }
+      {
+        \__tableheaders_check_row:n { ##1 }
+        \bool_if:NTF \l__tableheaders_hrow_bool
+          {
+            \prop_put:Nne \l__tableheaders_count_prop { ##1 }
+              { \int_use:N \l__tableheaders_count_int }
+            \bool_if:NT \l__tableheaders_data_bool
+              {
+                \clist_set_eq:NN \l__tableheaders_before_clist
+                  \l__tableheaders_active_clist
+                \int_set:Nn \l__tableheaders_start_int { ##1 }
+                \bool_set_false:N \l__tableheaders_data_bool
+              }
+            \__tableheaders_replace:n { ##1 }
+            \prop_put:NnV \l__tableheaders_above_prop { ##1 }
+              \l__tableheaders_active_clist
+            \clist_put_left:Nn \l__tableheaders_active_clist { ##1 }
+          }
+          {
+            \bool_set_true:N \l__tableheaders_data_bool
+            \prop_put:NnV \l__tableheaders_above_prop { ##1 }
+              \l__tableheaders_active_clist
+          }
+      }
+  }
+% A header row with an id replaces the active row with the same id and the
+% rows after it. One without an id, in a block of header rows after data,
+% replaces the latest row active before the block with as many cells and the
+% rows after that one, except the block's own; a full-width row replaces only
+% that row. Otherwise the row is added.
+\cs_new_protected:Npn \__tableheaders_replace:n #1 % header row
+  {
+    \tl_clear:N \l__tableheaders_hit_tl
+    \tl_set:Ne \l__tableheaders_tmp_tl
+      { \prop_item:Nn \l__tableheaders_rows_prop { #1 } }
+    \tl_if_empty:NTF \l__tableheaders_tmp_tl
+      {
+        \clist_map_inline:Nn \l__tableheaders_before_clist
+          {
+            \clist_if_in:NnT \l__tableheaders_active_clist { ##1 }
+              {
+                \int_compare:nNnT
+                  { \prop_item:Nn \l__tableheaders_count_prop { ##1 } }
+                  = { \prop_item:Nn \l__tableheaders_count_prop { #1 } }
+                  {
+                    \tl_set:Nn \l__tableheaders_hit_tl { ##1 }
+                    \clist_map_break:
+                  }
+              }
+          }
+        \tl_if_empty:NF \l__tableheaders_hit_tl
+          {
+            \int_compare:nNnTF
+              { \prop_item:Nn \l__tableheaders_count_prop { #1 } } = { 1 }
+              {
+                \clist_remove_all:NV \l__tableheaders_active_clist
+                  \l__tableheaders_hit_tl
+              }
+              {
+                \__tableheaders_drop:nn { \l__tableheaders_hit_tl }
+                  { \l__tableheaders_start_int }
+              }
+          }
+      }
+      {
+        \clist_map_inline:Nn \l__tableheaders_active_clist
+          {
+            \str_if_eq:eeT
+              { \prop_item:Nn \l__tableheaders_rows_prop { ##1 } }
+              { \l__tableheaders_tmp_tl }
+              {
+                \tl_set:Nn \l__tableheaders_hit_tl { ##1 }
+                \clist_map_break:
+              }
+          }
+        \tl_if_empty:NF \l__tableheaders_hit_tl
+          {
+            \__tableheaders_drop:nn { \l__tableheaders_hit_tl }
+              { \c_max_int }
+          }
+      }
+  }
+% Keeps the active rows before row #1 and from row #2 on.
+\cs_new_protected:Npn \__tableheaders_drop:nn #1 #2
+  {
+    \clist_set_eq:NN \l__tableheaders_tmp_clist \l__tableheaders_active_clist
+    \clist_clear:N \l__tableheaders_active_clist
+    \clist_map_inline:Nn \l__tableheaders_tmp_clist
+      {
+        \bool_lazy_or:nnT
+          { \int_compare_p:nNn { ##1 } < { #1 } }
+          { ! \int_compare_p:nNn { ##1 } < { #2 } }
+          { \clist_put_right:Nn \l__tableheaders_active_clist { ##1 } }
       }
   }
 
 %------------------------------------------------------------------------------
 % FINALIZE
 %------------------------------------------------------------------------------
-% The finalize plug is the last point where the cell numbers exist. The cells
-% of \headercolumn columns become header cells first; the rows of \headerrow
-% are added to table/header-rows for the original plug, which makes their
-% cells TH; then the cells get their Headers. Layout tables
-% (table/tagging=presentation or div) get none of it.
+% The finalize plug is the last point where the cell numbers exist. Cells in
+% \headercolumn columns become header cells, and the \headerrow rows join
+% table/header-rows for the original plug, which makes their cells TH (in the
+% table's group, so for this table only). Then the cells get their Headers.
+% Layout tables (table/tagging=presentation or div) get none of it.
 \cs_new_protected:Npn \__tableheaders_finalize:
   {
-    \seq_set_eq:NN  \l__tableheaders_cells_seq \g__tbl_struct_cells_seq
-    \prop_set_eq:NN \l__tableheaders_untagged_prop \g__tbl_untagged_cells_prop
     \int_set:Nn \l__tableheaders_rows_int
-      { \seq_count:N \l__tableheaders_cells_seq }
-    \int_set:Nn \l__tableheaders_cols_int { \g__tbl_table_cols_tl }
+      { \seq_count:N \g__tbl_struct_cells_seq }
     \str_clear:N \l__tableheaders_class_str
     \tag_if_struct_exist:nT { \l__tableheaders_current_tl }
       {
-        \tl_clear:N \l__tableheaders_tmp_tl
         \tag_get:nnN { \l__tableheaders_current_tl } { struct_C }
           \l__tableheaders_tmp_tl
         \str_set:NV \l__tableheaders_class_str \l__tableheaders_tmp_tl
@@ -540,14 +636,10 @@
         \__tableheaders_get_marks:Nn \l__tableheaders_cols_prop { cols }
         \__tableheaders_grid:
         \__tableheaders_set_columns:
-        \clist_set_eq:NN \l__tableheaders_header_rows_clist
-          \l__tbl_header_rows_clist
         \prop_map_inline:Nn \l__tableheaders_rows_prop
           { \clist_put_right:Nn \l__tbl_header_rows_clist { ##1 } }
         \clist_remove_duplicates:N \l__tbl_header_rows_clist
         \__tableheaders_orig_finalize:
-        \clist_set_eq:NN \l__tbl_header_rows_clist
-          \l__tableheaders_header_rows_clist
         \bool_if:NT \g__tableheaders_headers_bool
           { \__tableheaders_set_headers: }
       }
@@ -577,7 +669,6 @@
   }
 \cs_new_protected:Npn \__tableheaders_make_th:n #1 % cell
   {
-    \tl_clear:N \l__tableheaders_tmp_tl
     \tag_get:nnN { #1 } { struct_C } \l__tableheaders_tmp_tl
     \str_set:NV \l__tableheaders_class_str \l__tableheaders_tmp_tl
     \str_if_in:NnF \l__tableheaders_class_str { /TH-row }
@@ -595,24 +686,24 @@
 \cs_new_protected:Npn \__tableheaders_set_headers:
   {
     \prop_clear:N \l__tableheaders_scope_prop
-    \prop_clear:N \l__tableheaders_level_prop
     \seq_map_function:NN \l__tableheaders_order_seq
       \__tableheaders_read_cell:n
     \prop_if_empty:NF \l__tableheaders_scope_prop
       {
+        \__tableheaders_walk:
         \seq_map_function:NN \l__tableheaders_order_seq
           \__tableheaders_set_cell_headers:n
       }
   }
 
 % The clemson package writes Headers too; next to it this package only marks
-% header rows and columns, and levels aren't used.
+% header rows and columns, and ids aren't used.
 \bool_new:N \g__tableheaders_headers_bool
 \bool_gset_true:N \g__tableheaders_headers_bool
 \msg_new:nnn { tableheaders } { clemson }
   {
     The~clemson~package~writes~Headers,~so~tableheaders~only~marks~
-    header~rows~and~columns,~without~levels.
+    header~rows~and~columns,~without~ids.
   }
 \AddToHook { begindocument }
   {
